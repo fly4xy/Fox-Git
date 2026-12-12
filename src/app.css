@@ -180,6 +180,12 @@ p {
 	border-color: var(--accent);
 }
 
+/* WebView2 draws the open list of a select natively and ignores color-scheme there. */
+select.input option {
+	background: var(--raised);
+	color: var(--text);
+}
+
 .input::placeholder,
 textarea::placeholder {
 	color: var(--text-3);

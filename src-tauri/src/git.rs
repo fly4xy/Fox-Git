@@ -598,6 +598,31 @@ fn parse_name_status(raw: &str) -> Vec<FileChange> {
     files
 }
 
+/// Turns the merge commit at HEAD back into a merge in progress: its result stays in the index and
+/// MERGE_HEAD and MERGE_MSG return, so committing makes the merge again and aborting drops it.
+#[tauri::command(async)]
+pub fn undo_merge(repo: String, hash: String) -> Res<()> {
+    let ids: Vec<String> = run(&repo, &["rev-list", "--parents", "-n1", &hash])?
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    if ids.len() < 3 {
+        return Err("Not a merge commit".into());
+    }
+    if run(&repo, &["rev-parse", "HEAD"])?.trim() != ids[0] {
+        return Err("The merge commit is no longer the last one".into());
+    }
+    let message = run(&repo, &["show", "--no-patch", "--format=%B", &hash])?;
+    let file = |name: &str| -> Res<std::path::PathBuf> {
+        Ok(std::path::Path::new(&repo).join(run(&repo, &["rev-parse", "--git-path", name])?.trim()))
+    };
+    let (merge_head, merge_msg) = (file("MERGE_HEAD")?, file("MERGE_MSG")?);
+    run(&repo, &["reset", "--soft", "HEAD~1"])?;
+    std::fs::write(merge_head, ids[2..].join("\n") + "\n")
+        .and_then(|_| std::fs::write(merge_msg, message.trim().to_string() + "\n"))
+        .map_err(|e| format!("Cannot restore the merge state: {e}. The commit is still in ORIG_HEAD"))
+}
+
 #[tauri::command(async)]
 pub fn commit_show(repo: String, hash: String) -> Res<CommitDetail> {
     let raw = run(&repo, &["show", "--no-patch", "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%B", &hash])?;
@@ -762,6 +787,46 @@ five
         let seen: Vec<(&str, &str)> = log.iter().map(|c| (c.commit.subject.as_str(), c.path.as_str())).collect();
         assert_eq!(seen, [("edit", "new.txt"), ("rename", "new.txt"), ("add", "old.txt")]);
         assert_eq!(log[1].old_path.as_deref(), Some("old.txt"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_undone_merge_is_a_merge_in_progress_again() {
+        let dir = std::env::temp_dir().join("fox-git-undo-merge-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let repo = dir.to_string_lossy().to_string();
+        let git = |args: &[&str]| {
+            let mut all = vec!["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+            all.extend_from_slice(args);
+            run(&repo, &all)
+        };
+        git(&["init", "-q", "-b", "main"]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a\n").unwrap();
+        git(&["add", "."]).unwrap();
+        git(&["commit", "-q", "-m", "base"]).unwrap();
+        git(&["switch", "-q", "-c", "side"]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        git(&["add", "."]).unwrap();
+        git(&["commit", "-q", "-m", "side"]).unwrap();
+        let side = run(&repo, &["rev-parse", "HEAD"]).unwrap();
+        git(&["switch", "-q", "main"]).unwrap();
+        std::fs::write(dir.join("c.txt"), "c\n").unwrap();
+        git(&["add", "."]).unwrap();
+        git(&["commit", "-q", "-m", "main"]).unwrap();
+        let before = run(&repo, &["rev-parse", "HEAD"]).unwrap();
+        git(&["merge", "-q", "--no-edit", "side"]).unwrap();
+        let merge = run(&repo, &["rev-parse", "HEAD"]).unwrap();
+
+        undo_merge(repo.clone(), merge.trim().into()).unwrap();
+        assert_eq!(run(&repo, &["rev-parse", "HEAD"]).unwrap(), before);
+        let state = status(repo.clone()).unwrap();
+        assert_eq!(state.state.as_deref(), Some("merge"));
+        assert_eq!(state.message.as_deref(), Some("Merge branch 'side'"));
+        assert!(state.staged.iter().any(|f| f.path == "b.txt"));
+        git(&["commit", "-q", "--no-edit"]).unwrap();
+        assert_eq!(run(&repo, &["rev-parse", "HEAD^2"]).unwrap(), side);
+        assert!(undo_merge(repo.clone(), before.trim().into()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -427,8 +427,8 @@ export class Repo {
 		if (!head) return;
 		try {
 			const commit = await api.commitShow(this.path, head);
-			if (commit.parents.length !== 1) {
-				app.toast(t(commit.parents.length ? 'undo.merge' : 'undo.first'));
+			if (!commit.parents.length) {
+				app.toast(t('undo.first'));
 				return;
 			}
 			const branch = this.currentBranch;
@@ -441,8 +441,16 @@ export class Repo {
 				});
 				if (!ok) return;
 			}
-			if (!(await this.run(['reset', '--soft', 'HEAD~1'], t('busy.undo')))) return;
-			if (!this.summary.trim() && !this.description.trim()) {
+			const merge = commit.parents.length > 1;
+			if (merge) {
+				// The merge comes back in progress, so its message fills in like a fresh merge's.
+				try {
+					await app.track(t('busy.undo'), true, () => api.undoMerge(this.path, head));
+				} finally {
+					await this.refresh().catch((error) => app.toast(String(error)));
+				}
+			} else if (!(await this.run(['reset', '--soft', 'HEAD~1'], t('busy.undo')))) return;
+			if (!merge && !this.summary.trim() && !this.description.trim()) {
 				const [first, ...rest] = commit.message.trim().split('\n');
 				this.summary = first;
 				this.description = rest.join('\n').trim();

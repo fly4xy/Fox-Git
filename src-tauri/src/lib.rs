@@ -73,6 +73,7 @@ pub fn run() {
             git::file_diff,
             git::conflict_diff,
             git::commit_show,
+            git::undo_merge,
             git::file_log,
             git::commit_file_diff,
             git::lfs_info,

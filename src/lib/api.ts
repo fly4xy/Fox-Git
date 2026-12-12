@@ -120,6 +120,7 @@ export const api = {
 		invoke<string>('file_diff', { repo, path, staged, untracked }),
 	conflictDiff: (repo: string, path: string) => invoke<Conflict>('conflict_diff', { repo, path }),
 	commitShow: (repo: string, hash: string) => invoke<CommitDetail>('commit_show', { repo, hash }),
+	undoMerge: (repo: string, hash: string) => invoke<void>('undo_merge', { repo, hash }),
 	fileLog: (repo: string, path: string) => invoke<FileCommit[]>('file_log', { repo, path }),
 	updateCheck: () => invoke<UpdateInfo | null>('update_check'),
 	updateInstall: (onProgress: (percent: number) => void) => {

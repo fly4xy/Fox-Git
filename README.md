@@ -18,6 +18,7 @@ It runs on the git you already have, so your repositories and settings stay as t
 - **Staging by hunk.** Stage, unstage or revert a file or a single hunk. Files show as a list or as folders.
 - **Commits.** A summary line and a description, amend the last commit, and the message git prepares for a merge.
   Undo the last commit to add a forgotten file: its changes and message come back.
+  An undone merge commit becomes a merge in progress again, to commit anew or abort.
 - **Merge and rebase.** Merge or rebase branches from the toolbar. For each conflict compare both versions,
   with their dates and a diff, pick ours or theirs, then continue or abort a merge, rebase, cherry-pick or revert.
 - **Branches.** Check out, merge, rebase, rename, set an upstream or delete a branch, on the remote too.
