@@ -2,6 +2,7 @@
 	import { t } from '$lib/i18n.svelte';
 	import { app, type DialogField, type DialogRequest } from '$lib/state.svelte';
 	import Modal from './Modal.svelte';
+	import Select from './Select.svelte';
 
 	let { request }: { request: DialogRequest } = $props();
 
@@ -45,13 +46,10 @@
 					<span class="ellipsis">{field.label}</span>
 				</label>
 			{:else if field.type === 'select'}
+				<!-- svelte-ignore a11y_label_has_associated_control -->
 				<label class="field">
 					<span class="secondary">{field.label}</span>
-					<select class="input" bind:value={values[field.key]}>
-						{#each optionsOf(field) as option (option)}
-							<option value={option}>{option}</option>
-						{/each}
-					</select>
+					<Select bind:value={values[field.key]} options={optionsOf(field)} />
 				</label>
 			{:else}
 				<label class="field">
