@@ -246,6 +246,8 @@ pub fn update_install(pending: State<'_, Pending>, progress: Channel<u32>) -> Re
             if kind == Kind::Setup {
                 Ready::Installer(file)
             } else {
+                // Read before apt replaces the binary: after that Linux reports it as "… (deleted)".
+                let exe = std::env::current_exe().map_err(|e| e.to_string())?;
                 // The system asks for the password; apt replaces the files of the running app.
                 let status = Command::new("pkexec")
                     .args(["apt-get", "install", "-y"])
@@ -256,7 +258,7 @@ pub fn update_install(pending: State<'_, Pending>, progress: Channel<u32>) -> Re
                 if !status.success() {
                     return Err(fail(format!("pkexec apt-get exited with {status}")));
                 }
-                Ready::App(std::env::current_exe().map_err(|e| e.to_string())?)
+                Ready::App(exe)
             }
         }
     };
@@ -283,7 +285,11 @@ fn start(ready: &Ready, restart: bool) -> std::io::Result<()> {
 #[tauri::command]
 pub fn update_restart(app: AppHandle, pending: State<'_, Pending>) -> Result<(), String> {
     let ready = pending.ready.lock().unwrap().take().ok_or("There is no update to start")?;
-    start(&ready, true).map_err(|e| e.to_string())?;
+    if let Err(e) = start(&ready, true) {
+        // Keep it, so the next try or closing the app still has the update.
+        *pending.ready.lock().unwrap() = Some(ready);
+        return Err(e.to_string());
+    }
     app.exit(0);
     Ok(())
 }
